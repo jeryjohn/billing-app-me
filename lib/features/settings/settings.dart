@@ -1,0 +1,242 @@
+part of '../../app.dart';
+
+Widget themePicker(BuildContext c, Book b) => select(
+  'Theme',
+  b.rows['prefs/theme']?['mode'] ?? 'system',
+  ['light', 'dark', 'system'],
+  (v) => b.local('prefs/theme', {'mode': v}),
+);
+
+class Menu extends StatelessWidget {
+  const Menu({super.key});
+  @override
+  Widget build(BuildContext c) {
+    final b = c.watch<Book>();
+    return Drawer(
+      width: 300,
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(18),
+          children: [
+            pair(
+              const Text('Menu', style: title),
+              IconButton(onPressed: () => Navigator.pop(c), icon: art(c, 33)),
+            ),
+            small(c, b.business['name']),
+            gap,
+            ListTile(
+              leading: art(c, 34),
+              title: Text(b.email ?? 'Admin'),
+              trailing: art(c, 35),
+              onTap: () => push(c, const SettingsPage()),
+            ),
+            gap,
+            small(c, 'Preferences'),
+            Row(
+              children: [
+                art(c, 36),
+                gap,
+                Expanded(child: themePicker(c, b)),
+              ],
+            ),
+            for (final v in ['Customers', 'Settings'])
+              ListTile(
+                title: Text(v),
+                trailing: art(c, 37),
+                onTap: () => push(
+                  c,
+                  v == 'Settings'
+                      ? const SettingsPage()
+                      : const Catalog(customers: true),
+                ),
+              ),
+            const Divider(),
+            small(c, 'Support'),
+            ListTile(
+              leading: art(c, 38),
+              title: const Text('Help & support'),
+              onTap: () => showDialog<void>(
+                context: c,
+                builder: (_) => const AlertDialog(
+                  title: Text('Billing help'),
+                  content: Text(
+                    'Add items, then choose New bill. Drafts stay on this device. Open a receipt to record payments. Check Settings for pending sync and conflicts.',
+                  ),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: art(c, 39),
+              title: const Text('About'),
+              onTap: () => showAboutDialog(
+                context: c,
+                applicationName: 'Angel Billing',
+                applicationVersion: '1.0.0',
+              ),
+            ),
+            ListTile(title: const Text('Log out'), onTap: () => logOut(c)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+  @override
+  State<SettingsPage> createState() => _SettingsState();
+}
+
+class _SettingsState extends State<SettingsPage> {
+  late Data d;
+  @override
+  void initState() {
+    super.initState();
+    d = context.read<Book>().business;
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final b = c.watch<Book>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          themePicker(c, b),
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  b.offline
+                      ? 'Offline · retrying'
+                      : '${b.pending.length} changes waiting',
+                  style: bold,
+                ),
+                Text(
+                  'Sheets · ${b.rows['settings/sheets']?['status'] ?? 'Not configured'}',
+                ),
+                TextButton(onPressed: b.flush, child: const Text('Retry sync')),
+                for (final p in b.conflicts)
+                  ListTile(
+                    title: Text('Conflict · ${b.rows[p]?['name'] ?? p}'),
+                    subtitle: Text(
+                      '${b.rows[p]?['_payment'] ?? b.rows[p]?['text'] ?? 'Local edits pending'}',
+                    ),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        if (await confirm(
+                          c,
+                          'Discard this local change and reload the server version?',
+                        )) {
+                          try {
+                            await b.discard(p);
+                          } catch (_) {
+                            if (c.mounted) notify(c, 'Reconnect to resolve.');
+                          }
+                        }
+                      },
+                      child: const Text('Reload'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          gap,
+          Panel(
+            child: Column(
+              children: [
+                if (d['logo'] != null)
+                  Image.memory(base64Decode(d['logo']), height: 65),
+                TextButton(
+                  onPressed: () async {
+                    final image = await ImagePicker().pickImage(
+                      source: ImageSource.gallery,
+                      maxWidth: 320,
+                      maxHeight: 320,
+                      imageQuality: 85,
+                    );
+                    if (image != null) {
+                      final bytes = await image.readAsBytes();
+                      if (!c.mounted) return;
+                      if (bytes.length > 240000) {
+                        notify(c, 'Choose a smaller logo');
+                        return;
+                      }
+                      setState(() => d['logo'] = base64Encode(bytes));
+                    }
+                  },
+                  child: const Text('Choose logo'),
+                ),
+                if (d['logo'] != null)
+                  TextButton(
+                    onPressed: () => setState(() => d.remove('logo')),
+                    child: const Text('Remove logo'),
+                  ),
+                for (final k in [
+                  'name',
+                  'address',
+                  'phone',
+                  'footer',
+                  'prefix',
+                  'categories',
+                  'units',
+                  'Paid',
+                  'PaidColor',
+                  'Pending',
+                  'PendingColor',
+                  'Partial',
+                  'PartialColor',
+                ])
+                  if (k.endsWith('Color'))
+                    colorField(c, k, d[k], (v) => setState(() => d[k] = v))
+                  else
+                    field(k, d[k], (v) => d[k] = v.trim()),
+                FilledButton(
+                  onPressed: () {
+                    try {
+                      require(
+                        RegExp(r'^[A-Za-z0-9_-]{1,16}$').hasMatch(d['prefix']),
+                        'Use a short alphanumeric prefix.',
+                      );
+                      for (final k in ['Paid', 'Partial', 'Pending']) {
+                        require(
+                          hexValid(d['${k}Color']) && d[k] != '',
+                          'Check status labels and colours.',
+                        );
+                      }
+                      for (final k in [
+                        'name',
+                        'phone',
+                        'categories',
+                        'units',
+                      ]) {
+                        require(
+                          d[k].replaceAll(',', '').trim() != '',
+                          'Check $k.',
+                        );
+                      }
+                      b.save('settings/business', d);
+                      d = b.business;
+                      notify(c, 'Settings saved locally.');
+                    } on FormatException catch (e) {
+                      notify(c, e.message);
+                    }
+                  },
+                  child: const Text('Save business settings'),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => labelEditor(c),
+            child: const Text('Add note label'),
+          ),
+          TextButton(onPressed: () => logOut(c), child: const Text('Log out')),
+        ],
+      ),
+    );
+  }
+}
