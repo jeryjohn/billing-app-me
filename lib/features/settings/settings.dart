@@ -19,40 +19,69 @@ class Menu extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           children: [
             pair(
-              const Text('Menu', style: title),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Menu', style: title),
+                  small(c, b.business['name']),
+                ],
+              ),
               IconButton(onPressed: () => Navigator.pop(c), icon: art(c, 33)),
             ),
-            small(c, b.business['name']),
             gap,
-            ListTile(
-              leading: art(c, 34),
-              title: Text(b.email ?? 'Admin'),
-              trailing: art(c, 35),
-              onTap: () => push(c, const SettingsPage()),
+            Panel(
+              padding: 2,
+              tap: () {
+                Scaffold.of(c).closeDrawer();
+                push(c, const SettingsPage());
+              },
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                leading: art(c, 34),
+                title: Text(
+                  b.email ?? 'Admin',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: small(c, 'Admin'),
+                trailing: art(c, 35),
+              ),
             ),
-            gap,
+            const SizedBox(height: 18),
             small(c, 'Preferences'),
+            const SizedBox(height: 10),
             Row(
               children: [
+                const SizedBox(width: 4),
                 art(c, 36),
-                gap,
+                const SizedBox(width: 14),
                 Expanded(child: themePicker(c, b)),
               ],
             ),
-            for (final v in ['Customers', 'Settings'])
-              ListTile(
-                title: Text(v),
-                trailing: art(c, 37),
-                onTap: () => push(
-                  c,
-                  v == 'Settings'
-                      ? const SettingsPage()
-                      : const Catalog(customers: true),
-                ),
+            const SizedBox(height: 4),
+            for (final item in [
+              (
+                'Customers',
+                Icons.people_outline,
+                const Catalog(customers: true),
               ),
-            const Divider(),
+              ('Settings', Icons.settings_outlined, const SettingsPage()),
+            ])
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                leading: Icon(item.$2, color: c.colors.textPrimary),
+                title: Text(item.$1),
+                trailing: art(c, 37),
+                onTap: () {
+                  Scaffold.of(c).closeDrawer();
+                  push(c, item.$3);
+                },
+              ),
+            const Divider(height: 24),
             small(c, 'Support'),
+            const SizedBox(height: 4),
             ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
               leading: art(c, 38),
               title: const Text('Help & support'),
               onTap: () => showDialog<void>(
@@ -66,6 +95,7 @@ class Menu extends StatelessWidget {
               ),
             ),
             ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
               leading: art(c, 39),
               title: const Text('About'),
               onTap: () => showAboutDialog(
@@ -74,7 +104,12 @@ class Menu extends StatelessWidget {
                 applicationVersion: '1.0.0',
               ),
             ),
-            ListTile(title: const Text('Log out'), onTap: () => logOut(c)),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: Icon(Icons.logout, color: c.colors.error),
+              title: Text('Log out', style: TextStyle(color: c.colors.error)),
+              onTap: () => logOut(c),
+            ),
           ],
         ),
       ),
@@ -134,7 +169,13 @@ class _SettingsState extends State<SettingsPage> {
                           try {
                             await b.discard(p);
                           } catch (_) {
-                            if (c.mounted) notify(c, 'Reconnect to resolve.');
+                            if (c.mounted) {
+                              notify(
+                                c,
+                                'Reconnect to resolve.',
+                                type: ToastType.warning,
+                              );
+                            }
                           }
                         }
                       },
@@ -162,7 +203,11 @@ class _SettingsState extends State<SettingsPage> {
                       final bytes = await image.readAsBytes();
                       if (!c.mounted) return;
                       if (bytes.length > 240000) {
-                        notify(c, 'Choose a smaller logo');
+                        notify(
+                          c,
+                          'Choose a smaller logo',
+                          type: ToastType.warning,
+                        );
                         return;
                       }
                       setState(() => d['logo'] = base64Encode(bytes));
@@ -220,9 +265,13 @@ class _SettingsState extends State<SettingsPage> {
                       }
                       b.save('settings/business', d);
                       d = b.business;
-                      notify(c, 'Settings saved locally.');
+                      notify(
+                        c,
+                        'Settings saved locally.',
+                        type: ToastType.success,
+                      );
                     } on FormatException catch (e) {
-                      notify(c, e.message);
+                      notify(c, e.message, type: ToastType.failure);
                     }
                   },
                   child: const Text('Save business settings'),

@@ -8,9 +8,12 @@ void labelEditor(BuildContext c, [Data? old]) {
   form(
     c,
     'Note label',
-    (_, refresh) => [
+    (ctx, refresh) => [
       field('Label', row['name'], (v) => row['name'] = v.trim()),
-      field('Colour (6 hex digits)', row['color'], (v) => row['color'] = v),
+      colorField(ctx, 'Colour', row['color'], (v) {
+        row['color'] = v;
+        refresh();
+      }),
       if (old != null)
         SwitchListTile(
           value: row['archived'] == true,
@@ -90,7 +93,15 @@ void editNote(BuildContext c, [Data? old]) {
         contentPadding: EdgeInsets.zero,
         value: r['notify'] == true,
         onChanged: (v) {
-          if (v && r['follow'] == null) r['follow'] = date();
+          if (v && r['follow'] == null) {
+            final now = DateTime.now();
+            final today = LocalNotifications.when(date(now), r['followTime'])!;
+            r['follow'] = date(
+              today.isAfter(now)
+                  ? today
+                  : DateTime(now.year, now.month, now.day + 1),
+            );
+          }
           r['notify'] = v;
           refresh();
         },
@@ -113,22 +124,58 @@ void editNote(BuildContext c, [Data? old]) {
     ],
     () {
       require(r['text'] != '', 'Write a note first.');
-      require(
-        r['notify'] != true || r['follow'] != null,
-        'Choose a follow-up date for the notification.',
-      );
+      final active = r['notify'] == true && r['archived'] != true;
+      if (active) {
+        require(
+          LocalNotifications.when(
+                r['follow'],
+                r['followTime'],
+              )?.isAfter(DateTime.now()) ==
+              true,
+          'Choose a future date and time or turn off the reminder.',
+        );
+      }
       final id = (r['id'] as String?) ?? uid();
       b.save('notes/$id', r);
-      unawaited(
-        LocalNotifications.syncNote(
-          noteId: id,
-          text: r['text'],
-          enabled: r['notify'] == true,
-          archived: r['archived'] == true,
-          followDate: r['follow'],
-          followTime: r['followTime'],
-        ),
+      notify(
+        c,
+        r['archived'] == true ? 'Note archived.' : 'Note saved.',
+        type: ToastType.success,
       );
+      if (active || old?['notify'] == true) {
+        unawaited(
+          LocalNotifications.syncNote(id, r, interactive: true).then((message) {
+            if (c.mounted && b.authorized && message != null) {
+              notify(
+                c,
+                message,
+                type: message == LocalNotifications.scheduledMessage
+                    ? ToastType.success
+                    : ToastType.warning,
+                action: message != LocalNotifications.approximateMessage
+                    ? null
+                    : SnackBarAction(
+                        label: 'Allow',
+                        textColor: Colors.white,
+                        onPressed: () async {
+                          final exact =
+                              await LocalNotifications.requestPreciseTiming();
+                          if (!c.mounted || !b.authorized) return;
+                          if (exact) b.restoreReminders();
+                          notify(
+                            c,
+                            exact
+                                ? 'Precise reminders enabled.'
+                                : 'Reminder timing remains approximate.',
+                            type: exact ? ToastType.success : ToastType.info,
+                          );
+                        },
+                      ),
+              );
+            }
+          }),
+        );
+      }
     },
   );
 }
@@ -256,7 +303,10 @@ class _NotesState extends State<Notes> {
                           '${bill['number'] ?? 'Draft'} · ${pretty(bill['date'])}',
                         ),
                       if (r['follow'] != null)
-                        small(c, 'Follow up ${pretty(r['follow'])}'),
+                        small(
+                          c,
+                          "Follow up ${pretty(r['follow'])}${r['notify'] == true ? ' · ${prettyTime(r['followTime'] ?? '09:00')}' : ''}",
+                        ),
                       gap,
                       Text(r['text']),
                       if (bill != null && bill['cancelled'] != true) ...[

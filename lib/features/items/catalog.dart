@@ -24,22 +24,20 @@ class _CatalogState extends State<Catalog> {
             )
             .toList()
           ..sort((a, b) => a['name'].compareTo(b['name']));
+    final add = FilledButton.icon(
+      onPressed: () => editEntry(c, people),
+      icon: art(c, 21, original: true),
+      label: Text(people ? 'Add' : 'Add item'),
+    );
     final body = ListView.builder(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(16),
       itemCount: rows.length + 1,
       itemBuilder: (ctx, i) {
         if (i == 0) {
           return Column(
             children: [
-              head(
-                c,
-                people ? 'Customers' : 'Items & rates',
-                action: FilledButton.icon(
-                  onPressed: () => editEntry(c, people),
-                  icon: art(c, 21, original: true),
-                  label: Text(people ? 'Add' : 'Add item'),
-                ),
-              ),
+              if (!people) head(c, 'Items & rates', action: add),
               Row(
                 children: [
                   Expanded(
@@ -110,7 +108,17 @@ class _CatalogState extends State<Catalog> {
         );
       },
     );
-    return people ? Scaffold(appBar: AppBar(), body: body) : body;
+    return people
+        ? Scaffold(
+            appBar: AppBar(
+              title: const Text('Customers'),
+              actions: [
+                Padding(padding: const EdgeInsets.only(right: 16), child: add),
+              ],
+            ),
+            body: body,
+          )
+        : body;
   }
 }
 
@@ -159,6 +167,11 @@ Future<void> editEntry(BuildContext c, bool people, [Data? old]) async {
       require(row['name'] != '', 'Name is required.');
       if (!people) row['rate'] = paise(rate);
       b.save('$collection/${row['id'] ?? uid()}', row);
+      notify(
+        c,
+        people ? 'Customer saved.' : 'Item saved.',
+        type: ToastType.success,
+      );
     },
   );
 }

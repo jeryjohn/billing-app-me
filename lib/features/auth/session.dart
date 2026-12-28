@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../app.dart';
+import '../../core/notifications/local_notifications.dart';
 import '../../core/database/book.dart';
 import 'auth_errors.dart';
 import 'welcome.dart';
@@ -38,11 +39,15 @@ class _SessionState extends State<Session> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(refresh());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(refresh());
+      book?.restoreReminders();
+    }
   }
 
   void lock(String? error, {bool signedOut = false}) {
     generation++;
+    if (signedOut || book != null) LocalNotifications.clear();
     book?.dispose();
     book = null;
     setState(() {

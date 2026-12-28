@@ -44,8 +44,14 @@ class BillCalculator {
 
   BillCalculator(List lines, this.discount, this.received)
     : subtotal = lines.fold<int>(0, (n, l) => n + amount(l)) {
-    if (lines.isEmpty ||
-        subtotal > 999999999999 ||
+    if (lines.isEmpty) throw const FormatException('Add at least one item.');
+    if (discount >= subtotal) {
+      throw const FormatException('Total after discount must be positive.');
+    }
+    if (received > total) {
+      throw const FormatException('Amount received exceeds the bill total.');
+    }
+    if (subtotal > 999999999999 ||
         discount < 0 ||
         total <= 0 ||
         received < 0 ||

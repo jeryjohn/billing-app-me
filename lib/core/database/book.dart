@@ -8,6 +8,7 @@ import '../../features/bills/calculator.dart';
 import '../constants/business.dart';
 import '../sync/cloud.dart';
 import 'record.dart';
+import '../notifications/local_notifications.dart';
 export '../../features/bills/calculator.dart';
 
 class Book extends ChangeNotifier {
@@ -38,6 +39,7 @@ class Book extends ChangeNotifier {
       throw StateError('Session ended.');
     }
     book.reload(initial: true);
+    book.restoreReminders();
     book.subs.add(db.records.watchLazy().listen((_) => book.reload()));
     book.listen();
     book.timer = Timer.periodic(
@@ -68,6 +70,20 @@ class Book extends ChangeNotifier {
   List<String> get conflicts =>
       rows.keys.where((p) => rows[p]!['_state'] == 'conflict').toList();
   final dirty = <String>{};
+  void restoreReminders() {
+    if (!authorized) return;
+    for (final note in list('notes')) {
+      if (note['notify'] == true &&
+          LocalNotifications.when(
+                note['follow'],
+                note['followTime'],
+              )?.isAfter(DateTime.now()) ==
+              true) {
+        unawaited(LocalNotifications.syncNote(note['id'], note));
+      }
+    }
+  }
+
   void reload({bool initial = false}) {
     if (!alive || (!initial && dirty.isEmpty)) return;
     final keys = dirty.toList();
@@ -83,13 +99,33 @@ class Book extends ChangeNotifier {
         visible = true;
       }
       if (r == null) {
-        rows.remove(path);
+        final removed = rows.remove(path);
+        if (path.startsWith('notes/') && removed?['notify'] == true) {
+          unawaited(LocalNotifications.syncNote(path.substring(6), null));
+        }
         continue;
       }
       if (r.schema > 1) {
         throw StateError('Unsupported local format. Upgrade Angel Billing.');
       }
-      rows[path] = {...jsonDecode(r.json) as Data, '_state': r.state};
+      final previous = rows[path];
+      final next = <String, dynamic>{
+        ...jsonDecode(r.json) as Data,
+        '_state': r.state,
+      };
+      rows[path] = next;
+      if (!initial &&
+          path.startsWith('notes/') &&
+          r.state == 'clean' &&
+          (previous?['notify'] == true || next['notify'] == true) &&
+          [
+            'notify',
+            'follow',
+            'followTime',
+            'archived',
+          ].any((k) => previous?[k] != next[k])) {
+        unawaited(LocalNotifications.syncNote(path.substring(6), next));
+      }
     }
     if (visible) notifyListeners();
   }
@@ -117,7 +153,13 @@ class Book extends ChangeNotifier {
     reload();
   }
 
-  void save(String path, Data data, {Data? payment, String? draft}) {
+  void save(
+    String path,
+    Data data, {
+    Data? payment,
+    String? draft,
+    Data? newCustomer,
+  }) {
     if (!authorized) throw const FormatException('Session ended.');
     final old = rows[path];
     if (old != null &&
@@ -142,7 +184,7 @@ class Book extends ChangeNotifier {
           'amount': row['received'],
           'date': row['date'],
           'method': row['method'] ?? 'Cash',
-          'note': 'Advance',
+          'note': row['received'] == row['total'] ? 'Paid in full' : 'Advance',
         };
       }
       if (payment != null) {
@@ -155,6 +197,17 @@ class Book extends ChangeNotifier {
       }
     }
     db.writeTxnSync(() {
+      if (newCustomer != null) {
+        final customerId = row['customerId'] as String;
+        put('customers/$customerId', {
+          ...newCustomer,
+          'id': customerId,
+          'createdAt': now,
+          'updatedAt': now,
+          'version': 0,
+          '_op': uid(),
+        }, 'pending');
+      }
       put(path, row, 'pending');
       if (draft != null) {
         dirty.add(draft);
@@ -223,24 +276,29 @@ class Book extends ChangeNotifier {
     if (running || !authorized) return;
     running = true;
     try {
-      for (final path in pending) {
-        if (!authorized) return;
-        final row = rows[path]!;
-        try {
-          final remote = await cloud.commit(path, row);
+      // Include writes queued while the previous transaction was awaiting the server.
+      while (authorized) {
+        final batch = pending;
+        if (batch.isEmpty) break;
+        for (final path in batch) {
           if (!authorized) return;
-          offline = false;
-          local(path, remote);
-        } on Conflict {
-          if (!authorized) return;
-          db.writeTxnSync(() => put(path, row, 'conflict'));
-          reload();
-        } catch (_) {
-          if (alive) {
-            offline = true;
-            notifyListeners();
+          final row = rows[path]!;
+          try {
+            final remote = await cloud.commit(path, row);
+            if (!authorized) return;
+            offline = false;
+            local(path, remote);
+          } on Conflict {
+            if (!authorized) return;
+            db.writeTxnSync(() => put(path, row, 'conflict'));
+            reload();
+          } catch (_) {
+            if (alive) {
+              offline = true;
+              notifyListeners();
+            }
+            return;
           }
-          break;
         }
       }
     } finally {

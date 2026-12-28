@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../core/widgets/toast.dart';
 
 String authMessage(String code) => switch (code) {
   'user-disabled' => 'Account disabled. Contact the owner.',
@@ -20,9 +21,7 @@ Future<void> logOut(BuildContext context) async {
     await FirebaseAuth.instance.signOut();
   } on FirebaseException catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(authMessage(e.code))));
+      notify(context, authMessage(e.code), type: ToastType.failure);
     }
   }
 }

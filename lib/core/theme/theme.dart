@@ -35,7 +35,7 @@ class AppTheme {
   static const light = Palette(
     Color(0xfff4f3f9),
     Colors.white,
-    Color(0xff4e3ee8),
+    Color(0xff1d63dc),
     Color(0xff171625),
     Color(0xff5a586e),
     Color(0xffe2e0ee),
@@ -46,7 +46,7 @@ class AppTheme {
   static const night = Palette(
     Color(0xff12111d),
     Color(0xff201f30),
-    Color(0xffbcb4ff),
+    Color(0xff6aa9ff),
     Color(0xfff4f3fa),
     Color(0xffcbc8de),
     Color(0xff3c3952),

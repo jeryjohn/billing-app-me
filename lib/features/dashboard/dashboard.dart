@@ -24,7 +24,26 @@ class _DashboardState extends State<Dashboard> {
               r['cancelled'] != true,
         )
         .toList();
-    final unpaid = current.where((r) => r['due'] > 0).length;
+    final monthly = {
+      for (final status in ['Paid', 'Pending', 'Partial'])
+        status: current.where((r) => r['status'] == status).length,
+    };
+    Widget shortcut(String status, String label, Color color) => InkWell(
+      onTap: () => setState(() {
+        filter = 'Month · $status';
+        limit = 30;
+      }),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 3),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontWeight: filter == 'Month · $status' ? FontWeight.bold : null,
+          ),
+        ),
+      ),
+    );
     final upcoming =
         all
             .where(
@@ -41,9 +60,14 @@ class _DashboardState extends State<Dashboard> {
               '${r['name']} ${r['number']}'.toLowerCase().contains(query) &&
               switch (filter) {
                 'Due' => r['due'] > 0 && r['cancelled'] != true,
+                'Partial' ||
+                'Pending' => r['status'] == filter && r['cancelled'] != true,
                 'Paid' => r['due'] == 0 && r['cancelled'] != true,
                 'Cancelled' => r['cancelled'] == true,
                 'Month' => current.contains(r),
+                'Month · Due' => current.contains(r) && r['due'] > 0,
+                'Month · Pending' || 'Month · Paid' || 'Month · Partial' =>
+                  current.contains(r) && filter == "Month · ${r['status']}",
                 _ => true,
               },
         )
@@ -103,18 +127,36 @@ class _DashboardState extends State<Dashboard> {
                         money(sum(current, 'total')),
                         style: title.copyWith(fontSize: 24),
                       ),
-                      Text(
+                      shortcut(
+                        'Due',
                         '${money(sum(current, 'due'))} due',
-                        style: TextStyle(color: c.colors.error),
+                        c.colors.error,
                       ),
                     ),
-                    const Divider(height: 24),
-                    pair(
-                      Text(
-                        '${current.length - unpaid} settled · $unpaid pending',
-                        style: TextStyle(color: c.colors.success),
-                      ),
-                      small(c, '${current.length} bills'),
+                    const Divider(height: 16),
+                    Wrap(
+                      spacing: 10,
+                      children: [
+                        shortcut(
+                          'Paid',
+                          "${monthly['Paid']} settled",
+                          c.colors.success,
+                        ),
+                        shortcut(
+                          'Pending',
+                          "${monthly['Pending']} pending",
+                          c.colors.error,
+                        ),
+                        shortcut(
+                          'Partial',
+                          "${monthly['Partial']} partial",
+                          Theme.of(c).colorScheme.primary,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          child: small(c, '${current.length} bills'),
+                        ),
+                      ],
                     ),
                     pair(
                       small(c, 'Received'),
@@ -166,12 +208,17 @@ class _DashboardState extends State<Dashboard> {
               pair(
                 const Text('Bill book', style: title),
                 PopupMenuButton<String>(
-                  onSelected: (v) => setState(() => filter = v),
+                  onSelected: (v) => setState(() {
+                    filter = v;
+                    limit = 30;
+                  }),
                   itemBuilder: (_) => [
                     for (final v in [
                       'By date',
                       'Month',
                       'Due',
+                      'Pending',
+                      'Partial',
                       'Paid',
                       'Cancelled',
                     ])
@@ -261,20 +308,25 @@ Widget billTile(BuildContext c, Data r, {bool calendar = false}) {
                   children: [
                     Text(r['name'], style: bold),
                     if (!calendar || cancel)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Color.lerp(Colors.white, color, .13),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color.lerp(color, Colors.black, .25),
+                      InkWell(
+                        onTap: !cancel && !paid && r['_state'] == 'clean'
+                            ? () => pay(c, r)
+                            : null,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Color.lerp(Colors.white, color, .13),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color.lerp(color, Colors.black, .25),
+                            ),
                           ),
                         ),
                       ),

@@ -12,6 +12,14 @@ class _EditorState extends State<Editor> {
   late Book b;
   late Data d;
   int reset = 0;
+  bool submitted = false;
+  String get mode =>
+      d['paymentMode'] ??
+      ((int.tryParse(d['advance']) == 0 ||
+              d['advance'] == '0.00' ||
+              d['advance'] == '')
+          ? 'Pending'
+          : 'Partial');
   bool get editing => widget.source != null && !widget.duplicate;
   String get draft =>
       'drafts/${editing
@@ -38,7 +46,7 @@ class _EditorState extends State<Editor> {
       'event': editing ? s!['event'] : null,
       'discount': decimal(s?['discount'] ?? 0),
       'advance': editing ? decimal(s!['received']) : '0',
-      'method': 'Cash',
+      'method': s?['method'] ?? 'Cash',
       'lines': [
         for (final l in s?['lines'] ?? [])
           {
@@ -72,12 +80,35 @@ class _EditorState extends State<Editor> {
   }
 
   int optional(String s) => s.trim().isEmpty ? 0 : paise(s);
-  Data calculate() => BillCalculator.calculate({
-    'lines': [for (final l in lines) line(l)],
-    'discount': optional(d['discount']),
-    'received': optional(d['advance']),
-  });
+  Data calculate({bool saving = false}) {
+    final items = [for (final l in lines) line(l)];
+    final discount = optional(d['discount']);
+    final total = BillCalculator(items, discount, 0).total;
+    final received = editing
+        ? widget.source!['received'] as int
+        : switch (mode) {
+            'Paid' => total,
+            'Pending' => 0,
+            _ => optional(d['advance']),
+          };
+    if (saving &&
+        !editing &&
+        mode == 'Partial' &&
+        (received <= 0 || received >= total)) {
+      throw const FormatException(
+        'For Partial, enter an amount above zero and below the total.',
+      );
+    }
+    return BillCalculator.calculate({
+      'lines': items,
+      'discount': discount,
+      'received': received,
+    });
+  }
+
   void submit() {
+    if (submitted) return;
+    FocusScope.of(context).unfocus();
     try {
       require(d['name'].trim().isNotEmpty, 'Enter a customer name.');
       if (editing) {
@@ -87,27 +118,36 @@ class _EditorState extends State<Editor> {
           'Bill changed since this draft. Clear and reopen the bill before editing.',
         );
       }
-      final data = calculate();
+      final data = calculate(saving: true);
       final id = editing ? widget.source!['id'] : uid();
       String? customer = d['customerId'];
+      Data? newCustomer;
       if (customer == null) {
         customer = uid();
-        b.save('customers/$customer', {
+        newCustomer = {'name': d['name'].trim(), 'phone': d['phone']};
+      }
+      b.save(
+        'bills/$id',
+        {
+          if (editing) ...widget.source!,
+          ...data,
+          'date': d['date'],
+          'event': d['event'],
+          'method': d['method'],
           'name': d['name'].trim(),
           'phone': d['phone'],
-        });
-      }
-      b.save('bills/$id', {
-        if (editing) ...widget.source!,
-        ...data,
-        'date': d['date'],
-        'event': d['event'],
-        'method': d['method'],
-        'name': d['name'].trim(),
-        'phone': d['phone'],
-        'customerId': customer,
-        'cancelled': false,
-      }, draft: draft);
+          'customerId': customer,
+          'cancelled': false,
+        },
+        draft: draft,
+        newCustomer: newCustomer,
+      );
+      submitted = true;
+      notify(
+        context,
+        editing ? 'Bill updated.' : 'Bill saved.',
+        type: ToastType.success,
+      );
       if (editing) {
         Navigator.pop(context);
       } else {
@@ -117,7 +157,7 @@ class _EditorState extends State<Editor> {
         );
       }
     } on FormatException catch (e) {
-      notify(context, e.message);
+      notify(context, e.message, type: ToastType.failure);
     }
   }
 
@@ -237,10 +277,11 @@ class _EditorState extends State<Editor> {
   @override
   Widget build(BuildContext c) {
     Data? totals;
+    String? error;
     try {
       totals = calculate();
-    } on FormatException {
-      totals = null;
+    } on FormatException catch (e) {
+      error = e.message;
     }
     final customers = c.watch<Book>().list('customers');
     return Scaffold(
@@ -253,10 +294,31 @@ class _EditorState extends State<Editor> {
         actions: [
           TextButton(
             onPressed: () async {
-              if (await confirm(c, 'Clear draft?') && mounted) {
+              if (await confirm(c, 'Clear draft?') && c.mounted && mounted) {
+                final previous = d;
                 d = initial();
                 reset++;
                 update();
+                final cleared = jsonEncode(d);
+                notify(
+                  c,
+                  'Draft cleared.',
+                  showUndo: true,
+                  onUndo: () {
+                    if (!mounted || submitted) return;
+                    if (jsonEncode(d) != cleared) {
+                      notify(
+                        c,
+                        'Draft changed. Your new entries were kept.',
+                        type: ToastType.warning,
+                      );
+                      return;
+                    }
+                    d = previous;
+                    reset++;
+                    update();
+                  },
+                );
               }
             },
             child: const Text('Clear'),
@@ -348,8 +410,26 @@ class _EditorState extends State<Editor> {
                       IconButton(
                         tooltip: 'Remove',
                         onPressed: () {
-                          lines.remove(l);
+                          final index = lines.indexOf(l);
+                          if (index < 0) return;
+                          final current = lines;
+                          lines.removeAt(index);
                           update();
+                          notify(
+                            c,
+                            'Item removed.',
+                            showUndo: true,
+                            onUndo: () {
+                              if (!mounted ||
+                                  submitted ||
+                                  !identical(current, lines) ||
+                                  lines.contains(l)) {
+                                return;
+                              }
+                              lines.insert(index.clamp(0, lines.length), l);
+                              update();
+                            },
+                          );
                         },
                         icon: art(c, 16),
                       ),
@@ -391,14 +471,41 @@ class _EditorState extends State<Editor> {
                   update();
                 }, numeric: true),
                 if (!editing) ...[
-                  field('Advance received (₹)', d['advance'], (v) {
-                    d['advance'] = v;
-                    update();
-                  }, numeric: true),
-                  select('Method', d['method'], methods, (v) {
-                    d['method'] = v;
-                    update();
-                  }),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('Payment status', style: bold),
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final status in ['Pending', 'Partial', 'Paid'])
+                        ChoiceChip(
+                          showCheckmark: false,
+                          label: Text(status),
+                          selected: mode == status,
+                          onSelected: (_) {
+                            d['paymentMode'] = status;
+                            if (status == 'Pending') d['advance'] = '0';
+                            if (status == 'Partial' && d['advance'] == '0') {
+                              d['advance'] = '';
+                            }
+                            update();
+                          },
+                        ),
+                    ],
+                  ),
+                  if (mode == 'Partial')
+                    field('Advance received (₹)', d['advance'], (v) {
+                      d['advance'] = v;
+                      update();
+                    }, numeric: true),
+                  if (mode == 'Paid' && totals != null)
+                    Text('Received ${money(totals['total'])}'),
+                  if (mode != 'Pending')
+                    select('Method', d['method'], methods, (v) {
+                      d['method'] = v;
+                      update();
+                    }),
                 ] else
                   Text('Received ${money(widget.source!['received'])}'),
               ],
@@ -421,9 +528,13 @@ class _EditorState extends State<Editor> {
                     small(c, 'TOTAL AMOUNT'),
                     Text(
                       totals == null
-                          ? 'Check line items and amounts'
+                          ? error ?? 'Check amounts'
                           : 'Balance due ${money(totals['due'])}',
-                      style: TextStyle(color: c.colors.error),
+                      style: TextStyle(
+                        color: totals?['due'] == 0
+                            ? c.colors.success
+                            : c.colors.error,
+                      ),
                     ),
                   ],
                 ),
@@ -472,6 +583,7 @@ void pay(BuildContext c, Data bill) {
         BillCalculator.payment(bill, n),
         payment: {'amount': n, 'method': method, 'note': note, 'date': day},
       );
+      notify(c, 'Payment recorded.', type: ToastType.success);
     },
   );
 }

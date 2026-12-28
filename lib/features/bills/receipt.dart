@@ -14,7 +14,7 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
   );
   final paper = GlobalKey();
   final pages = <GlobalKey>[];
-  bool busy = false, started = false;
+  bool busy = false, started = false, classic = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -43,7 +43,8 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
   Future<Uint8List> capture(GlobalKey key) async {
     final boundary =
         key.currentContext!.findRenderObject() as RenderRepaintBoundary;
-    final image = await boundary.toImage(pixelRatio: 3);
+    final scale = (12000 / boundary.size.height).clamp(0.1, 3.0);
+    final image = await boundary.toImage(pixelRatio: scale);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     return bytes!.buffer.asUint8List();
@@ -77,14 +78,17 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
         bytes = await pdf.save();
       }
       if (!mounted) return;
-      final name = '$number.${png ? 'png' : 'pdf'}';
+      final name =
+          '$number${classic ? '-bill-pad' : ''}.${png ? 'png' : 'pdf'}';
       if (action == 'print') {
         await Printing.layoutPdf(name: name, onLayout: (_) async => bytes);
       } else if (action == 'save') {
         final saved = await const MethodChannel(
           'angel/files',
         ).invokeMethod<bool>('save', {'name': name, 'bytes': bytes});
-        if (mounted && saved == true) notify(context, 'PDF saved');
+        if (mounted && saved == true) {
+          notify(context, 'PDF saved', type: ToastType.success);
+        }
       } else {
         await SharePlus.instance.share(
           ShareParams(
@@ -100,7 +104,11 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
       }
     } catch (_) {
       if (mounted) {
-        notify(context, 'Export failed. Try PDF or check available storage.');
+        notify(
+          context,
+          'Export failed. Try PDF or check available storage.',
+          type: ToastType.failure,
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -131,22 +139,27 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
         ),
         title: const Text('Receipt preview'),
         actions: [
-          IconButton(
-            tooltip: 'Replay print',
-            icon: art(c, 17),
-            onPressed: replay,
-          ),
+          if (r['cancelled'] != true)
+            TextButton(
+              onPressed: ok && !busy ? () => push(c, Editor(source: r)) : null,
+              child: const Text('Edit'),
+            ),
           PopupMenuButton<String>(
-            icon: art(c, 32),
+            enabled: !busy,
+            tooltip: 'More actions',
+            icon: const Icon(Icons.more_vert),
             itemBuilder: (_) => [
               for (final v in [
+                'Replay print',
                 'Duplicate',
-                if (ok) ...['Edit', 'Share image', 'Cancel bill'],
+                if (ok) ...['Share image', 'Cancel bill'],
               ])
                 PopupMenuItem(value: v, child: Text(v)),
             ],
             onSelected: (v) async {
-              if (v == 'Cancel bill') {
+              if (v == 'Replay print') {
+                replay();
+              } else if (v == 'Cancel bill') {
                 if (await confirm(
                       c,
                       'Cancel ${r['number']}? Payment history will be kept.',
@@ -154,8 +167,9 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
                     c.mounted) {
                   try {
                     b.save(path, {...r, 'cancelled': true});
+                    notify(c, 'Bill cancelled.', type: ToastType.info);
                   } on FormatException catch (e) {
-                    notify(c, e.message);
+                    notify(c, e.message, type: ToastType.failure);
                   }
                 }
               } else if (v == 'Share image') {
@@ -171,12 +185,29 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('Receipt')),
+                ButtonSegment(value: true, label: Text('Bill pad')),
+              ],
+              selected: {classic},
+              onSelectionChanged: busy
+                  ? null
+                  : (choice) {
+                      setState(() => classic = choice.single);
+                      replay();
+                    },
+            ),
+            gap,
             if (!ok)
               Text(
                 r['cancelled'] == true
                     ? 'CANCELLED'
-                    : 'Awaiting cloud confirmation · sharing disabled',
+                    : 'Sync to enable editing and sharing',
               ),
+            if (!ok && r['_state'] == 'pending')
+              TextButton(onPressed: b.flush, child: const Text('Retry sync')),
             Container(
               height: 28,
               width: double.infinity,
@@ -195,9 +226,8 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: SizeTransition(
-                sizeFactor: CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeOutCubic,
+                sizeFactor: animation.drive(
+                  CurveTween(curve: Curves.easeOutCubic),
                 ),
                 alignment: Alignment.bottomCenter,
                 child: Container(
@@ -215,12 +245,19 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
                           for (int i = 0; i < count; i++)
                             RepaintBoundary(
                               key: pages[i],
-                              child: ReceiptWidget(
-                                business: b.business,
-                                bill: r,
-                                part: i,
-                                count: count,
-                              ),
+                              child: classic
+                                  ? ClassicBill(
+                                      business: b.business,
+                                      bill: r,
+                                      part: i,
+                                      count: count,
+                                    )
+                                  : ReceiptWidget(
+                                      business: b.business,
+                                      bill: r,
+                                      part: i,
+                                      count: count,
+                                    ),
                             ),
                         ],
                       ),
@@ -256,7 +293,7 @@ class _ReceiptState extends State<Receipt> with SingleTickerProviderStateMixin {
                           ? null
                           : () => export('share', r['number']),
                       icon: art(c, 18, original: true),
-                      label: const Text('Share receipt'),
+                      label: Text(classic ? 'Share bill' : 'Share receipt'),
                     ),
                     Row(
                       spacing: 8,

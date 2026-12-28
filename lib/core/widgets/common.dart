@@ -68,8 +68,10 @@ Widget head(BuildContext c, String text, {Widget? action, bool brand = true}) =>
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
-          menuButton(c),
-          gap,
+          if (ModalRoute.of(c)?.impliesAppBarDismissal != true) ...[
+            menuButton(c),
+            gap,
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,6 +206,8 @@ Widget timeField(
     var picked = initial;
     await showModalBottomSheet<void>(
       context: c,
+      useRootNavigator: true,
+      isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       builder: (ctx) => Padding(
@@ -217,9 +221,7 @@ Widget timeField(
             SizedBox(
               height: 200,
               child: CupertinoTheme(
-                data: CupertinoThemeData(
-                  brightness: Theme.of(ctx).brightness,
-                ),
+                data: CupertinoThemeData(brightness: Theme.of(ctx).brightness),
                 child: CupertinoDatePicker(
                   mode: CupertinoDatePickerMode.time,
                   use24hFormat: false,
@@ -264,8 +266,10 @@ const _palette = <String>[
   '455A64',
 ];
 
-String _hexRgb(Color color) =>
-    (color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
+String _hexRgb(Color color) => (color.toARGB32() & 0xFFFFFF)
+    .toRadixString(16)
+    .padLeft(6, '0')
+    .toUpperCase();
 
 Widget colorField(
   BuildContext c,
@@ -314,14 +318,16 @@ Future<void> _pickColor(
   var selected = hexValid(initialHex) ? swatch(initialHex) : c.colors.primary;
   await showModalBottomSheet<void>(
     context: c,
+    useRootNavigator: true,
     useSafeArea: true,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) {
         final hex = _hexRgb(selected);
-        final onSwatch =
-            selected.computeLuminance() > 0.45 ? Colors.black : Colors.white;
+        final onSwatch = selected.computeLuminance() > 0.45
+            ? Colors.black
+            : Colors.white;
         final r = (selected.r * 255).round();
         final g = (selected.g * 255).round();
         final b = (selected.b * 255).round();
@@ -341,10 +347,7 @@ Future<void> _pickColor(
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: ctx.colors.border),
                 ),
-                child: Text(
-                  '#$hex',
-                  style: bold.copyWith(color: onSwatch),
-                ),
+                child: Text('#$hex', style: bold.copyWith(color: onSwatch)),
               ),
               gap,
               Wrap(
@@ -421,9 +424,7 @@ Future<void> _pickColor(
     ),
   );
 }
-void notify(BuildContext c, String s) => ScaffoldMessenger.of(c)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(s)));
+
 Future<bool> confirm(BuildContext c, String text) async =>
     await showDialog<bool>(
       context: c,

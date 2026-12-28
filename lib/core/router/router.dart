@@ -59,14 +59,15 @@ class Shell extends StatelessWidget {
     routes: [for (final name in tabNames) PageRouteInfo(name)],
     builder: (c, child) {
       final tabs = AutoTabsRouter.of(c);
-      final b = c.watch<Book>();
-      final status = b.conflicts.isNotEmpty
-          ? 'Resolve sync conflicts'
-          : b.offline
-          ? 'Offline or sync failed'
-          : b.pending.isNotEmpty
-          ? 'Syncing ${b.pending.length} changes'
-          : null;
+      final status = c.select<Book, String?>(
+        (b) => b.conflicts.isNotEmpty
+            ? 'Resolve sync conflicts'
+            : b.offline
+            ? 'Offline or sync failed'
+            : b.pending.isNotEmpty
+            ? 'Syncing ${b.pending.length} changes'
+            : null,
+      );
       return Scaffold(
         drawer: const Menu(),
         body: SafeArea(
@@ -112,33 +113,38 @@ class Shell extends StatelessWidget {
                       ),
                     Expanded(
                       child: InkWell(
+                        borderRadius: BorderRadius.circular(32),
                         onTap: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
                           if (i == tabs.activeIndex) {
                             tabs.stackRouterOfIndex(i)?.popUntilRoot();
                           }
                           tabs.setActiveIndex(i);
                         },
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            art(
-                              c,
-                              (tabs.activeIndex == i
-                                  ? [9, 24, 29, 31]
-                                  : [23, 10, 12, 13])[i],
-                              selected: tabs.activeIndex == i,
-                            ),
-                            Text(
-                              tabNames[i],
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: tabs.activeIndex == i
-                                    ? c.colors.primary
-                                    : c.colors.textSecondary,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              art(
+                                c,
+                                (tabs.activeIndex == i
+                                    ? [9, 24, 29, 31]
+                                    : [23, 10, 12, 13])[i],
+                                selected: tabs.activeIndex == i,
                               ),
-                            ),
-                          ],
+                              Text(
+                                tabNames[i],
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: tabs.activeIndex == i
+                                      ? c.colors.primary
+                                      : c.colors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
