@@ -1,5 +1,5 @@
 const defaults = <String, dynamic>{
-  'name': 'Angel Travels & Mikhael Events',
+  'name': 'Billoraft by Mikhael Events',
   'address': 'Cherupuzha, Kerala',
   'phone': '8590896970',
   'footer': 'Thank you for your business.',

@@ -106,7 +106,7 @@ class Book extends ChangeNotifier {
         continue;
       }
       if (r.schema > 1) {
-        throw StateError('Unsupported local format. Upgrade Angel Billing.');
+        throw StateError('Unsupported local format. Upgrade Billoraft by Mikhael Events.');
       }
       final previous = rows[path];
       final next = <String, dynamic>{

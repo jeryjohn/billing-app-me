@@ -117,7 +117,7 @@ class LocalNotifications {
       await _plugin.zonedSchedule(
         id: id,
         title: 'Follow-up reminder',
-        body: 'Open Angel Billing to review your private note.',
+        body: 'Open Billoraft by Mikhael Events to review your private note.',
         payload: 'note/$key',
         scheduledDate: tz.TZDateTime.from(scheduled, tz.UTC),
         notificationDetails: const NotificationDetails(

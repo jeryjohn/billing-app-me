@@ -100,8 +100,12 @@ class Menu extends StatelessWidget {
               title: const Text('About'),
               onTap: () => showAboutDialog(
                 context: c,
-                applicationName: 'Angel Billing',
+                applicationName: 'Billoraft by Mikhael Events',
                 applicationVersion: '1.0.0',
+                applicationIcon: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.asset('assets/icon.png', width: 40, height: 40),
+                ),
               ),
             ),
             ListTile(

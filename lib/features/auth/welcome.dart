@@ -39,7 +39,7 @@ class Welcome extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Angel Travels & Mikhael Events',
+                      'Billoraft by Mikhael Events',
                       style: TextStyle(
                         fontFamily: 'Archivo',
                         fontSize: 20,
@@ -57,10 +57,13 @@ class Welcome extends StatelessWidget {
               padding: const EdgeInsets.all(28),
               child: Column(
                 children: [
-                  Icon(Icons.receipt_long, size: 48, color: color),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.asset('assets/icon.png', width: 84, height: 84),
+                  ),
                   const SizedBox(height: 16),
                   const Text(
-                    'Angel Travels & Mikhael Events',
+                    'Billoraft by Mikhael Events',
                     style: TextStyle(fontFamily: 'Archivo', fontSize: 22),
                     textAlign: TextAlign.center,
                   ),

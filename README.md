@@ -1,4 +1,4 @@
-# Angel Billing
+# Billoraft by Mikhael Events
 
 Android billing for Angel Travels & Mikhael Events, Cherupuzha, 8590896970. Flutter 3.44.6 and Dart 3.12.2 were used for development. Work from /Users/jerinjohn/BuildLab/bill_app_me.
 
