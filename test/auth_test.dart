@@ -1,7 +1,9 @@
 import 'package:bill_app_me/features/auth/login.dart';
+import 'package:bill_app_me/features/auth/welcome.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lottie/lottie.dart';
 
 class TestAuth extends Fake implements FirebaseAuth {
   String? reset;
@@ -54,4 +56,11 @@ void main() {
       expect(find.text('Check your email and password.'), findsOneWidget);
     },
   );
+  testWidgets('splash screen renders lottie loader while loading', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const Welcome());
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(Lottie), findsOneWidget);
+  });
 }

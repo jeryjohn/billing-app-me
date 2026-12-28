@@ -1,5 +1,6 @@
 import 'auth_errors.dart';
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 
 import '../../core/theme/theme.dart';
 import 'login.dart';
@@ -15,38 +16,72 @@ class Welcome extends StatelessWidget {
     theme: AppTheme.make(false),
     darkTheme: AppTheme.make(true),
     home: Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            children: [
-              const Icon(Icons.receipt_long, size: 50),
-              const SizedBox(height: 18),
-              const Text(
-                'Angel Travels & Mikhael Events',
-                style: TextStyle(fontFamily: 'Archivo', fontSize: 24),
-                textAlign: TextAlign.center,
-              ),
-              const Text('Cherupuzha  ·  8590896970'),
-              const SizedBox(height: 28),
-              if (login)
-                const Login()
-              else if (message == null)
-                const CircularProgressIndicator()
-              else
-                Text(message!, textAlign: TextAlign.center),
-              if (retry != null) ...[
-                TextButton(onPressed: retry, child: const Text('Retry')),
-                Builder(
-                  builder: (c) => TextButton(
-                    onPressed: () => logOut(c),
-                    child: const Text('Log out'),
-                  ),
+      body: Builder(
+        builder: (c) {
+          final color = c.colors.primary;
+          if (!login && message == null) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Lottie.asset(
+                      'assets/loader.json',
+                      width: 112,
+                      height: 112,
+                      delegates: LottieDelegates(
+                        values: [
+                          ValueDelegate.strokeColor(const ['**'], value: color),
+                          ValueDelegate.color(const ['**'], value: color),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Angel Travels & Mikhael Events',
+                      style: TextStyle(
+                        fontFamily: 'Archivo',
+                        fontSize: 20,
+                        color: c.colors.textPrimary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ),
-              ],
-            ],
-          ),
-        ),
+              ),
+            );
+          }
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                children: [
+                  Icon(Icons.receipt_long, size: 48, color: color),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Angel Travels & Mikhael Events',
+                    style: TextStyle(fontFamily: 'Archivo', fontSize: 22),
+                    textAlign: TextAlign.center,
+                  ),
+                  Text(
+                    'Cherupuzha  ·  8590896970',
+                    style: TextStyle(color: c.colors.textSecondary),
+                  ),
+                  const SizedBox(height: 28),
+                  if (login) const Login() else Text(message!, textAlign: TextAlign.center),
+                  if (retry != null) ...[
+                    TextButton(onPressed: retry, child: const Text('Retry')),
+                    TextButton(
+                      onPressed: () => logOut(c),
+                      child: const Text('Log out'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
       ),
     ),
   );

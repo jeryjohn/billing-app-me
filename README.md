@@ -24,9 +24,11 @@ The script checks firebase projects:list for one exact display-name match. It us
 
 ## Google Sheets
 
-Use a new owner-controlled Google spreadsheet and a standalone Apps Script project. Copy sheets/Code.gs and sheets/appsscript.json, link a Google Cloud project with the Firestore API enabled, and give the script owner Firestore read access plus permission to write settings/sheets and edit the spreadsheet. Add PROJECT_ID and SHEET_ID to script properties. Run install once under the owner's account and approve the requested scopes. There is no public web endpoint or credential in Flutter.
+Follow [the setup and authorization guide](sheets/SETUP.md). Copy sheets/Code.gs and sheets/appsscript.json into a private standalone Apps Script project, set SHEET_ID, then run initialSync and installTrigger as the spreadsheet owner. The five-minute trigger runs incrementalSync. Use syncStatus or Apps Script Executions to monitor it.
 
-The trigger runs every 15 minutes. Bills, Bill Items, Payments and Customers use stable row keys. Amounts and rates are integer paise. Changed rows overwrite their earlier values. Removed line positions have removed=true. Cancelled bills retain history. Exclude them from revenue reports. Each run processes up to 50 documents per collection. Check Settings and Apps Script executions for status. For a full rebuild use a fresh sheet ID. Protect the spreadsheet from unintended access. No internal notes or payment references are exported.
+The script only reads Firestore. It writes Bills, Bill Items, Payments and Customers to a private Google Sheet. Amounts are integer paise. Filter out cancelled bills and payments and removed bill lines for active totals. The Flutter app and Isar synchronization are unchanged. The Settings row for settings/sheets is not updated by this read-only export.
+
+Run `node verification/sheets.cjs` for offline checks. For REST query checks start a fresh, disposable Firestore emulator with project ID demo-angel on 127.0.0.1 port 8765 and run `node verification/sheets-firestore.cjs`. The latter seeds synthetic records and needs Node.js and curl.
 
 ## Design and data decisions
 
