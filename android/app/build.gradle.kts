@@ -41,6 +41,9 @@ android {
             keyPassword = props.getProperty("keyPassword")
         }
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("business")
+    } else {
+        // Local APK distribution until a production signing key is configured.
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
     }
 }
 
